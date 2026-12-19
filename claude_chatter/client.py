@@ -96,11 +96,7 @@ class ClaudeClient:
                 if existing_id:
                     self.session_id = existing_id
                 else:
-                    persisted_name = self.read_persisted_session_name(self.project_path)
-                    if not session_name or session_name == persisted_name:
-                        self.session_id = self._derive_session_id()
-                    else:
-                        self.session_id = str(uuid.uuid4())
+                    self.session_id = self._pick_session_id(session_name)
             if not self.read_only:
                 self.store.ensure_session(self.session_name, cwd_digest=self._cwd_digest(), session_id=self.session_id)
                 if self.as_bridge and not getattr(self, "_is_clashing", False) and not session_name and not env_name:
@@ -116,7 +112,7 @@ class ClaudeClient:
             )
         else:
             self.store = None
-            self.session_id = session_id or self._derive_session_id()
+            self.session_id = session_id or self._pick_session_id(session_name)
             self.response_store = {}
 
         self.active_peers: Dict[str, Dict[str, Any]] = {}
@@ -233,6 +229,13 @@ class ClaudeClient:
         except OSError:
             pass
         return os.path.join(d, f"{cwd_digest}.id")
+
+    def _pick_session_id(self, explicit_name: Optional[str]) -> str:
+        if getattr(self, "_is_clashing", False):
+            return str(uuid.uuid4())
+        if not explicit_name or explicit_name == self.read_persisted_session_name(self.project_path):
+            return self._derive_session_id()
+        return str(uuid.uuid4())
 
     def _derive_session_id(self) -> str:
         id_path = self._persisted_id_path(self._cwd_digest())
