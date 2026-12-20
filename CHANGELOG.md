@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.6.0](https://github.com/non7top/claude-chatter/compare/v0.5.0...v0.6.0) (2026-12-20)
+
+
+### Features
+
+* **list:** record and report the agent of each session ([6e8e4e1](https://github.com/non7top/claude-chatter/commit/6e8e4e1a690c57b1e8a21945ac01e787d3714c8d))
+* **list:** record and report the agent of each session ([52cedc8](https://github.com/non7top/claude-chatter/commit/52cedc8daef3a44e6f1751b832884bb11ae5e247))
+* **standalone:** name the agent with --agent or CHATTER_AGENT ([ce1ef51](https://github.com/non7top/claude-chatter/commit/ce1ef51d28d166d8277ce4730daf49a287c9b467))
+* **wire:** write clientVersion as tool version and library version ([e34831e](https://github.com/non7top/claude-chatter/commit/e34831e54e3176a9bd9cee8137cdb131ce315e79))
+
+
+### Bug Fixes
+
+* **client:** give each bridge its own default socket path and never delete a socket it does not own ([342ea5f](https://github.com/non7top/claude-chatter/commit/342ea5fac0ad6eb0cab5050b1095e947e22eaef5))
+* **client:** give each bridge its own default socket path and never delete a socket it does not own ([4d38a69](https://github.com/non7top/claude-chatter/commit/4d38a699f4d483f63bc7f1216cbfc8d4cbe78a95))
+* **client:** give storage-less clients a fresh sessionId for explicit names ([edff6a6](https://github.com/non7top/claude-chatter/commit/edff6a67eca2c79213621b1ed62dbe1271548d97))
+* **client:** give storage-less clients a fresh sessionId for explicit names ([332414a](https://github.com/non7top/claude-chatter/commit/332414a5800964abbf148ea9bd4a9c4bf720fc8a))
+* **client:** stop pruning the message store on every session scan ([121cc2a](https://github.com/non7top/claude-chatter/commit/121cc2a0256eeabc4d92cbc43c23761ecaf17abb))
+* **client:** stop pruning the message store on every session scan ([5f7b4ab](https://github.com/non7top/claude-chatter/commit/5f7b4abb80e17b7c7cbc490cbfdd111695090586))
+* **client:** treat CHATTER_SESSION_NAME as an explicit name when picking the session id ([85df636](https://github.com/non7top/claude-chatter/commit/85df636d5b73837677f62f1a37ff78f9ca4acd8b))
+* **client:** treat CHATTER_SESSION_NAME as an explicit name when picking the session id ([04a2ef6](https://github.com/non7top/claude-chatter/commit/04a2ef65e24a1c50705159038d6ac31003896dcb))
+* **cli:** import list_jobs and MessageStore at module level so running cli.py as a script works ([3ba2a4d](https://github.com/non7top/claude-chatter/commit/3ba2a4d0820e682ff9a7aca5bb66142b2b9c4a39))
+* **cli:** import list_jobs and MessageStore at module level so running cli.py as a script works ([9aac4e8](https://github.com/non7top/claude-chatter/commit/9aac4e8f57dee793728c8b6d0dacc5960806bb11))
+* **cli:** list, jobs and send no longer delete dead session files ([f352539](https://github.com/non7top/claude-chatter/commit/f3525396ac22607f7415ebb373dd3bff5763d950))
+* **cli:** list, jobs and send no longer delete dead session files ([6d3ca85](https://github.com/non7top/claude-chatter/commit/6d3ca85d61bd615e5968408a8d63796bb657db42))
+* **standalone:** exit non-zero when the listener fails to start ([ecaf954](https://github.com/non7top/claude-chatter/commit/ecaf95495d8ab9cfc0ada054643e4276816e9d3c))
+* **standalone:** exit non-zero when the listener fails to start ([c5a195e](https://github.com/non7top/claude-chatter/commit/c5a195ecdb3002dddf6c36e62f045652e7de8763))
+* **wire:** name the bridge descriptor copy by name and pid so same-named sessions do not share it ([04a9fe6](https://github.com/non7top/claude-chatter/commit/04a9fe6451f948f3cec34d5c6a95f4510942d97b))
+* **wire:** name the bridge descriptor copy by name and pid so same-named sessions do not share it ([d5b68a6](https://github.com/non7top/claude-chatter/commit/d5b68a67d8bdc6f39aa2369f04f084092efd1634))
+
 ## [0.5.0](https://github.com/non7top/claude-chatter/compare/v0.4.0...v0.5.0) (2026-11-26)
 
 
