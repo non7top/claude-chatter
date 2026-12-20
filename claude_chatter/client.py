@@ -438,8 +438,6 @@ class ClaudeClient:
 
         current_sessions = ClaudeWire.index_peers(live_by_pid.values())
         self.active_peers = current_sessions
-        if self.store:
-            self.store.prune()
         logger.info(f"Session analysis complete. Active peers: {len(current_sessions)}, Purged: {purged_count}")
         return self.active_peers
 
