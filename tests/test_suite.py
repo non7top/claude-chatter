@@ -2890,6 +2890,16 @@ class TestSessionIdPerExplicitName(unittest.TestCase):
                 with self.subTest(enable_storage=enable_storage, name=name):
                     self.assertEqual(self._client(name, enable_storage).session_id, self.persisted_id)
 
+    def test_name_from_environment_counts_as_explicit(self):
+        for enable_storage in (True, False):
+            with self.subTest(enable_storage=enable_storage):
+                ids = []
+                for env_name in ("alpha", "beta"):
+                    with mock.patch.dict(os.environ, {"CHATTER_SESSION_NAME": env_name}):
+                        ids.append(self._client(None, enable_storage).session_id)
+                self.assertNotEqual(ids[0], ids[1])
+                self.assertNotIn(self.persisted_id, ids)
+
     def test_clashing_default_name_gets_fresh_id(self):
         for enable_storage in (True, False):
             with self.subTest(enable_storage=enable_storage):

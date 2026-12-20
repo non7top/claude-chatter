@@ -72,7 +72,8 @@ class ClaudeClient:
         self.registered_token: Optional[str] = None
 
         env_name = os.environ.get("CHATTER_SESSION_NAME")
-        self.session_name = session_name or env_name or self._derive_default_session_name()
+        explicit_name = session_name or env_name
+        self.session_name = explicit_name or self._derive_default_session_name()
 
         env_socket = os.environ.get("CHATTER_BRIDGE_SOCKET")
         if bridge_socket_path:
@@ -96,10 +97,10 @@ class ClaudeClient:
                 if existing_id:
                     self.session_id = existing_id
                 else:
-                    self.session_id = self._pick_session_id(session_name)
+                    self.session_id = self._pick_session_id(explicit_name)
             if not self.read_only:
                 self.store.ensure_session(self.session_name, cwd_digest=self._cwd_digest(), session_id=self.session_id)
-                if self.as_bridge and not getattr(self, "_is_clashing", False) and not session_name and not env_name:
+                if self.as_bridge and not getattr(self, "_is_clashing", False) and not explicit_name:
                     self.persist_default_session_name(self.session_name)
                     self.persist_session_id(self.session_id)
             initial_messages = self.store.load_session_messages(self.session_id or self.session_name)
@@ -112,7 +113,7 @@ class ClaudeClient:
             )
         else:
             self.store = None
-            self.session_id = session_id or self._pick_session_id(session_name)
+            self.session_id = session_id or self._pick_session_id(explicit_name)
             self.response_store = {}
 
         self.active_peers: Dict[str, Dict[str, Any]] = {}
