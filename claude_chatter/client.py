@@ -66,6 +66,7 @@ class ClaudeClient:
         self.project_path = project_path or os.environ.get("CHATTER_PROJECT_PATH") or os.getcwd()
         self._background_tasks: Set[asyncio.Task] = set()
         self._listening = False
+        self.listener_error: Optional[str] = None
         self._idle_waiters: Dict[str, asyncio.Future] = {}
         self._idle_subscribers: Dict[str, Dict[str, Any]] = {}
         self.require_auth = require_auth
@@ -1015,6 +1016,7 @@ class ClaudeClient:
             pass
         except Exception as e:
             logger.error(f"Bridge listener server error: {e}")
+            self.listener_error = str(e) or type(e).__name__
         finally:
             self._listening = False
 

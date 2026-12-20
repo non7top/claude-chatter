@@ -2442,6 +2442,14 @@ class TestCoreCLI(unittest.TestCase):
                 except OSError:
                     pass
 
+    def test_cli_standalone_exits_non_zero_when_the_listener_cannot_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            socket_path = os.path.join(tmp, "missing-dir", "x.sock")
+            res = self._run_script(tmp, "standalone", "--socket", socket_path, "--name", "no-listener")
+            self.assertEqual(res.returncode, 1, res.stderr)
+            self.assertIn("Fatal standalone server error", res.stderr)
+            self.assertNotIn("shut down gracefully", res.stderr)
+
     def test_cli_standalone_send(self):
         """Verify python3 cli.py send dispatches to a standalone daemon.
         send_message is fire-and-forget (no auto-reply scaffold, no transcript
