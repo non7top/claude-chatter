@@ -2256,6 +2256,20 @@ class TestReadOnlyPeerScan(PeerDirTestCase):
         self.assertFalse(os.path.exists(dead))
 
 
+class TestSameNamedDescriptors(unittest.TestCase):
+    def test_cleanup_of_one_session_keeps_the_descriptor_of_another_with_the_same_name(self):
+        with tempfile.TemporaryDirectory() as sessions_dir:
+            first = ClaudeWire.register_descriptor(sessions_dir, "worker", 4001, "/sock/a")
+            second = ClaudeWire.register_descriptor(sessions_dir, "worker", 4002, "/sock/b")
+            self.assertNotEqual(first[2], second[2])
+
+            ClaudeWire.cleanup_descriptor(*first[:3])
+
+            self.assertFalse(os.path.exists(first[2]))
+            with open(second[2], "r", encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["pid"], 4002)
+
+
 class TestBridgeSocketOwnership(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp_dir = tempfile.TemporaryDirectory()

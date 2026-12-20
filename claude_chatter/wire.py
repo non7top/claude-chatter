@@ -231,7 +231,7 @@ class ClaudeWire:
         json_path = os.path.join(sessions_dir, f"{pid}.json")
         socket_digest = hashlib.sha256(socket_path.encode("utf-8")).hexdigest()
         key_path = os.path.join(sessions_dir, f"{pid}.{socket_digest}.key")
-        named_path = os.path.join(sessions_dir, f"bridge-{sanitized_name}.json")
+        named_path = os.path.join(sessions_dir, f"bridge-{sanitized_name}-{pid}.json")
 
         proc_start = cls.compute_proc_start(pid)
         pid_domain = cls.compute_pid_domain(pid)

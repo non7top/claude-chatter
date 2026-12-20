@@ -16,7 +16,7 @@ All files live in `~/.claude/sessions`.
 | :- | :- | :- |
 | `<pid>.json` | Claude Code for its sessions; this library for its bridges | The session descriptor |
 | `<pid>.<sha256>.key` | the same | The peer token, mode 0600 |
-| `bridge-<name>.json` | this library only | A copy of the bridge's descriptor, keyed by name |
+| `bridge-<name>-<pid>.json` | this library only | A copy of the bridge's descriptor, keyed by name and pid so same-named sessions do not share a file |
 
 Observed: the `<sha256>` in a key file name is the SHA-256 hex digest of the descriptor's `messagingSocketPath` string (checked on one session, the digest matched the file name). Library: `register_descriptor` builds the name the same way.
 
@@ -67,7 +67,7 @@ Every other field is dropped, so `version`, `entrypoint`, `peerProtocol`, `peerF
 
 ## What this library writes
 
-Library: `ClaudeWire.register_descriptor` writes `<pid>.json`, an identical `bridge-<name>.json` and the key file. It writes them once at registration and again on a rename. It never updates `status` or `updatedAt` afterwards.
+Library: `ClaudeWire.register_descriptor` writes `<pid>.json`, an identical `bridge-<name>-<pid>.json` and the key file. It writes them once at registration and again on a rename. It never updates `status` or `updatedAt` afterwards.
 
 It differs from the Claude Code files above in these ways:
 
