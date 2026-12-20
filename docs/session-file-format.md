@@ -45,8 +45,8 @@ Observed in the descriptors of live interactive Claude Code sessions. Four of th
 | `nameSource` | string | `"auto"` | Only `auto` seen. |
 | `nameSince` | integer | epoch milliseconds | |
 | `status` | string | `"idle"`, `"busy"` | Both seen. |
-| `updatedAt` | integer | epoch milliseconds | Differs per session. |
-| `statusUpdatedAt` | integer | epoch milliseconds | |
+| `updatedAt` | integer | epoch milliseconds | Equal to `statusUpdatedAt` in all five files. |
+| `statusUpdatedAt` | integer | epoch milliseconds | Equal to `updatedAt` in all five files. |
 | `sessionSince` | integer | epoch milliseconds | Optional. Seen in one file. |
 | `formerNames` | list of objects | `{"name", "until", "sessionId"}` | Optional. Seen in one file. |
 
@@ -96,7 +96,7 @@ Not verified. Treat as hypotheses.
 | `nameSource` | `auto` means Claude Code chose the name. `user` would mean the user set it (`/rename` or `--name`). | One value seen. |
 | `nameSince` | When the current name was set. | Equals `until` in `formerNames` in the one file that has it. |
 | `sessionSince`, `formerNames` | Written after a session changes id and name inside one process. What triggers that is unknown (`/clear`, `/rename` and resume are candidates). | One file. |
-| `status`, `updatedAt`, `statusUpdatedAt` | Claude Code updates them while the session runs. `idle` and `busy` are not the only values, and the library's default `active` has not been seen. | Two status values seen; the files were not watched over time. |
+| `status`, `updatedAt`, `statusUpdatedAt` | Both timestamps record the last status change, not a heartbeat. `idle` and `busy` are not the only values, and the library's default `active` has not been seen. | The two timestamps are equal in all five files, and one session's pair did not change over two reads minutes apart while its status stayed `busy`. A status change was not watched. |
 | `jobId`, `parkedJobId` | Present on sessions that belong to a background job. | The library reads them for `chatter jobs`. Never seen in a file here. |
 | Required fields | Claude Code needs only some of the fields to list a peer. Which ones is unknown. | Library descriptors lack one key and still list. |
 
@@ -106,7 +106,7 @@ Observed: this library already adds two keys that Claude Code does not write, `p
 
 Guidance for adding more:
 
-- Only add keys to descriptors this library writes. Do not edit a file Claude Code owns: it presumably rewrites its own file as `status` and `updatedAt` change (not watched), and whether it keeps unknown keys is not known.
+- Only add keys to descriptors this library writes. Do not edit a file Claude Code owns: it presumably rewrites its own file when `status` changes (not watched), and whether it keeps unknown keys is not known.
 - Put new keys under one namespaced key, for example `"chatter": {...}`, so they cannot collide with a key that Claude Code adds later.
 - Readers must ignore keys they do not know and must not require a custom key to be present.
 - Not known: whether a future Claude Code rejects or strips unknown keys in a file it did not write.
