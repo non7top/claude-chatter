@@ -11,14 +11,18 @@ from logging.handlers import RotatingFileHandler
 
 if __package__:
     from .client import ClaudeClient
+    from .jobs import list_jobs
     from .render import jobs_table, messages_table, sessions_table
     from .standalone import run_standalone
+    from .storage import MessageStore
 else:
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from claude_chatter.client import ClaudeClient
+    from claude_chatter.jobs import list_jobs
     from claude_chatter.render import jobs_table, messages_table, sessions_table
     from claude_chatter.standalone import run_standalone
+    from claude_chatter.storage import MessageStore
 
 _LOG_FORMAT = "%(asctime)s [%(levelname)s] [pid=%(process)d] %(message)s"
 _log_handlers = [logging.StreamHandler(sys.stderr)]
@@ -87,7 +91,6 @@ def _cmd_list(args):
 
 
 def _cmd_jobs(args):
-    from .jobs import list_jobs
     client = _new_client(args)
     peers = asyncio.run(client.verify_and_purge_sessions())
     _emit(args, list_jobs(live_sessions=peers), jobs_table)
@@ -100,7 +103,6 @@ def _stored_messages(args):
     db_file = args.db or os.environ.get("CHATTER_DB_PATH") or os.path.join(os.path.expanduser("~"), ".claude", "chatter-messages.db")
     if not os.path.exists(db_file):
         return {}
-    from .storage import MessageStore
     store = MessageStore(db_file, read_only=True)
     try:
         msgs = store.load_session_messages(target_name)

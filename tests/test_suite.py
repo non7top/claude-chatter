@@ -35,6 +35,7 @@ from claude_chatter import (
     SessionNameInUseError,
     StorageError,
 )
+from claude_chatter.storage import MessageStore
 
 
 class TestBridgeSessionManagement(unittest.IsolatedAsyncioTestCase):
@@ -2332,6 +2333,24 @@ class TestCoreCLI(unittest.TestCase):
         self.assertEqual(res.returncode, 0)
         data = json.loads(res.stdout)
         self.assertIsInstance(data, dict)
+
+    def _run_script(self, tmp, *argv):
+        env = dict(os.environ, HOME=tmp)
+        return subprocess.run([sys.executable, self.script_path, *argv], capture_output=True, text=True, env=env)
+
+    def test_cli_jobs_runs_as_a_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._run_script(tmp, "jobs", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIsInstance(json.loads(res.stdout), (dict, list))
+
+    def test_cli_history_runs_as_a_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "messages.db")
+            MessageStore(db).close()
+            res = self._run_script(tmp, "history", "--name", "x", "--db", db, "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout), {})
 
     def test_cli_purge(self):
         """Verify python3 cli.py purge executes successfully."""
