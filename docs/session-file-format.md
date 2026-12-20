@@ -45,8 +45,8 @@ Observed in the descriptors of live interactive Claude Code sessions. Four of th
 | `nameSource` | string | `"auto"` | Only `auto` seen. |
 | `nameSince` | integer | epoch milliseconds | |
 | `status` | string | `"idle"`, `"busy"` | Both seen. |
-| `updatedAt` | integer | epoch milliseconds | Equal to `statusUpdatedAt` in all five files. |
-| `statusUpdatedAt` | integer | epoch milliseconds | Equal to `updatedAt` in all five files. |
+| `updatedAt` | integer | epoch milliseconds | Equal to `statusUpdatedAt` in five files. In a later read of one session it was 1.4 s later than `statusUpdatedAt` and equal to `nameSince`. |
+| `statusUpdatedAt` | integer | epoch milliseconds | Equal to `updatedAt` in five files, earlier than it in that one later read. |
 | `sessionSince` | integer | epoch milliseconds | Optional. Seen in one file. |
 | `formerNames` | list of objects | `{"name", "until", "sessionId"}` | Optional. Seen in one file. |
 
@@ -61,9 +61,14 @@ Library: `ClaudeWire.scan_sessions` and `ClaudeClient.verify_and_purge_sessions`
 - skip a file whose `pidDomain` differs from the local one;
 - keep a session only when `pid` is alive and, on Linux, `procStart` matches field 22 of `/proc/<pid>/stat`;
 - take `name` (default `session-<pid>`), `sessionId`, `messagingSocketPath` (as `socket`), `cwd`, `kind` (default `interactive`), `updatedAt`, `status` (default `active`), `jobId` and `parkedJobId`;
+- take `version`, `clientVersion`, `entrypoint`, `peerProtocol` and `peerFeatures` as they are (`null` when absent), and resolve `agent` (see below);
 - take the token from the first `<pid>.*.key` file.
 
-Every other field is dropped, so `version`, `entrypoint`, `peerProtocol`, `peerFeatures` and the rename history do not reach the peer dict. `ClaudeClient.resolve_session_name` also reads `bridge-*.json` and uses `pid`, `procStart`, `kind`, `projectPath` or `cwd`, `cwdDigest` and `name`.
+Every other field is dropped, so the rename history does not reach the peer dict.
+
+`agent` is the descriptor's `agent` when it is a non-empty string. Otherwise it is `claude` when the descriptor has both `version` and `peerProtocol` (Claude Code's shape), otherwise `unknown`. `chatter list` shows it as the AGENT column and `chatter list --agent <value>` filters on it.
+
+`ClaudeClient.resolve_session_name` also reads `bridge-*.json` and uses `pid`, `procStart`, `kind`, `projectPath` or `cwd`, `cwdDigest` and `name`.
 
 ## What this library writes
 
@@ -73,7 +78,9 @@ It differs from the Claude Code files above in these ways:
 
 | Field | Library value | Claude Code (observed) |
 | :- | :- | :- |
-| `version` | hard-coded `"2.1.282"` | the real Claude Code version |
+| `version` | hard-coded `"2.1.353"`, the latest Claude Code release when it was last bumped. It mostly indicates the latest Claude Code version the library was tested against. | the real Claude Code version |
+| `agent` | the `agent` passed to `register_session_descriptor`, else `$CHATTER_AGENT`, else `"claude-chatter"` | not present |
+| `clientVersion` | `<tool version>/<library version>`, for example `1.4.2/0.5.0`. The tool version comes from `agent_version` (or `$CHATTER_AGENT_VERSION`), `na` when none is given. The library version is the installed `claude-chatter` package, `unknown` when not installed. Split on the last `/`. | not present |
 | `peerFeatures` | `notify_idle`, `reply_across_default_dirs`, `artifact_yield` | those three plus `stops_memory_move` |
 | `nameSource` | `"user"` | `"auto"` |
 | `kind` | `"bg"` for the standalone daemon and bridges | `"interactive"` |
@@ -96,11 +103,15 @@ Not verified. Treat as hypotheses.
 | `nameSource` | `auto` means Claude Code chose the name. `user` would mean the user set it (`/rename` or `--name`). | One value seen. |
 | `nameSince` | When the current name was set. | Equals `until` in `formerNames` in the one file that has it. |
 | `sessionSince`, `formerNames` | Written after a session changes id and name inside one process. What triggers that is unknown (`/clear`, `/rename` and resume are candidates). | One file. |
-| `status`, `updatedAt`, `statusUpdatedAt` | Both timestamps record the last status change, not a heartbeat. `idle` and `busy` are not the only values, and the library's default `active` has not been seen. | The two timestamps are equal in all five files, and one session's pair did not change over two reads minutes apart while its status stayed `busy`. A status change was not watched. |
+| `status`, `updatedAt`, `statusUpdatedAt` | Both timestamps record the last status change, not a heartbeat. `idle` and `busy` are not the only values, and the library's default `active` has not been seen. | The two timestamps were equal in five files; in a later read of one session they differed, with `updatedAt` equal to `nameSince`, so `updatedAt` may also move on a rename. One session's pair did not change over two reads minutes apart while its status stayed `busy`. A status change was not watched. |
 | `jobId`, `parkedJobId` | Present on sessions that belong to a background job. | The library reads them for `chatter jobs`. Never seen in a file here. |
-| Required fields | Claude Code needs only some of the fields to list a peer. Which ones is unknown. | Library descriptors lack one key and still list. |
+| Required fields | Claude Code needs only some of the fields to list a peer. | Library descriptors lack one key and still list. In the live test above, `version` and `peerProtocol` were not needed for listing or delivery. Which other fields are needed is unknown. |
 
 ## Custom fields
+
+The library also writes `agent` and `clientVersion`, which Claude Code does not write. Observed: Claude Code 2.1.352 still lists a bridge whose descriptor has them.
+
+Observed, in one live test (one Claude Code 2.1.352 session, `ListAgents` and `SendMessage` only): a bridge was still listed after its descriptor's `version` was set to the library version, after `version` was removed, after `version` and `peerProtocol` were both removed, and with `peerProtocol` set to `2`. A message sent to the bridge with `version` and `peerProtocol` both removed reached its inbox. Not tested: delivery with `peerProtocol` set to `2`, other Claude Code versions, and Claude Code paths other than those two tools.
 
 Observed: this library already adds two keys that Claude Code does not write, `projectPath` and `cwdDigest`, and Claude Code's `ListAgents` still lists those sessions. So an unknown key does not stop a session from being listed.
 

@@ -6,14 +6,17 @@ it under - nothing auto-spawns it). Runs the socket listener loop.
 import asyncio
 import logging
 import signal
+from typing import Optional
 
 from .client import ClaudeClient
 
 logger = logging.getLogger("claude_chatter")
 
 
-async def run_standalone(client: ClaudeClient):
-    client.register_session_descriptor(session_name=client.session_name, kind="bg")
+async def run_standalone(client: ClaudeClient, agent: Optional[str] = None, agent_version: Optional[str] = None):
+    client.register_session_descriptor(
+        session_name=client.session_name, kind="bg", agent=agent, agent_version=agent_version
+    )
 
     loop = asyncio.get_running_loop()
     stop_event = asyncio.Event()

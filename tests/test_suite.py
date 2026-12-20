@@ -2108,9 +2108,9 @@ class PeerDirTestCase(unittest.IsolatedAsyncioTestCase):
             proc.wait()
         self.tmp_dir.cleanup()
 
-    def _descriptor(self, filename, pid, name, sock, domain=None):
+    def _descriptor(self, filename, pid, name, sock, domain=None, **extra):
         path = os.path.join(self.sessions_dir, filename)
-        data = {"pid": pid, "name": name, "messagingSocketPath": sock, "sessionId": f"sid-{pid}"}
+        data = {"pid": pid, "name": name, "messagingSocketPath": sock, "sessionId": f"sid-{pid}", **extra}
         if domain:
             data["pidDomain"] = domain
         with open(path, "w", encoding="utf-8") as f:
@@ -2268,6 +2268,123 @@ class TestSameNamedDescriptors(unittest.TestCase):
             self.assertFalse(os.path.exists(first[2]))
             with open(second[2], "r", encoding="utf-8") as f:
                 self.assertEqual(json.load(f)["pid"], 4002)
+
+
+class TestAgentReporting(PeerDirTestCase):
+    def _three_descriptors(self):
+        self._descriptor(f"{self.pid_a}.json", self.pid_a, "tagged", "/sock/a", agent="agy")
+        self._descriptor(f"{self.pid_b}.json", self.pid_b, "claude-shaped", "/sock/b",
+                         version="2.1.352", peerProtocol=1, entrypoint="cli", peerFeatures=["notify_idle"])
+        self.procs.append(subprocess.Popen(["sleep", "60"]))
+        self._descriptor(f"{self.procs[-1].pid}.json", self.procs[-1].pid, "bare", "/sock/c")
+
+    def test_resolve_agent_prefers_field_then_claude_shape_then_unknown(self):
+        self.assertEqual(ClaudeWire.resolve_agent({"agent": "agy", "version": "1", "peerProtocol": 1}), "agy")
+        self.assertEqual(ClaudeWire.resolve_agent({"version": "1", "peerProtocol": 1}), "claude")
+        self.assertEqual(ClaudeWire.resolve_agent({"version": "1"}), "unknown")
+        self.assertEqual(ClaudeWire.resolve_agent({"agent": "", "peerProtocol": 1}), "unknown")
+        self.assertEqual(ClaudeWire.resolve_agent({"agent": 5}), "unknown")
+        self.assertEqual(ClaudeWire.resolve_agent({}), "unknown")
+
+    async def test_scan_reports_agent_and_descriptor_identity(self):
+        self._three_descriptors()
+        peers = ClaudeWire.scan_sessions(self.sessions_dir)
+        self.assertEqual(peers["tagged"]["agent"], "agy")
+        claude = peers["claude-shaped"]
+        self.assertEqual(claude["agent"], "claude")
+        self.assertEqual(
+            (claude["version"], claude["entrypoint"], claude["peerProtocol"], claude["peerFeatures"]),
+            ("2.1.352", "cli", 1, ["notify_idle"]),
+        )
+        self.assertEqual(peers["bare"]["agent"], "unknown")
+
+    async def test_verify_and_purge_reports_the_same_agents_as_scan(self):
+        self._three_descriptors()
+        purged = await self.client.verify_and_purge_sessions()
+        scanned = ClaudeWire.scan_sessions(self.sessions_dir)
+        for name in ("tagged", "claude-shaped", "bare"):
+            for key in ("agent", "version", "entrypoint", "peerProtocol", "peerFeatures", "clientVersion"):
+                self.assertEqual(purged[name][key], scanned[name][key], f"{name}.{key}")
+
+    def test_register_descriptor_writes_agent_and_client_version(self):
+        with tempfile.TemporaryDirectory() as sessions_dir:
+            default = ClaudeWire.register_descriptor(sessions_dir, "one", 4001, "/sock/a")
+            tagged = ClaudeWire.register_descriptor(sessions_dir, "two", 4002, "/sock/b", agent="agy")
+            written = []
+            for result in (default, tagged):
+                with open(result[0], "r", encoding="utf-8") as f:
+                    written.append(json.load(f))
+        self.assertEqual([d["agent"] for d in written], ["claude-chatter", "agy"])
+        self.assertTrue(all(d["clientVersion"] and d["clientVersion"] == written[0]["clientVersion"] for d in written))
+
+    def test_client_version_is_tool_version_slash_library_version(self):
+        from claude_chatter.wire import library_version
+        with tempfile.TemporaryDirectory() as sessions_dir:
+            alone = ClaudeWire.register_descriptor(sessions_dir, "one", 4001, "/sock/a")
+            both = ClaudeWire.register_descriptor(sessions_dir, "two", 4002, "/sock/b", agent="agy", agent_version="1.4.2")
+            written = []
+            for result in (alone, both):
+                with open(result[0], "r", encoding="utf-8") as f:
+                    written.append(json.load(f)["clientVersion"])
+        self.assertEqual(written, [f"na/{library_version()}", f"1.4.2/{library_version()}"])
+        self.assertNotIn("/", library_version())
+
+    def test_agent_version_env_var_argument_and_re_registration(self):
+        from claude_chatter.wire import library_version
+        with tempfile.TemporaryDirectory() as tmp:
+            client = ClaudeClient(bridge_socket_path=os.path.join(tmp, "a.sock"), session_name="av",
+                                  enable_storage=False, as_bridge=False)
+            client.sessions_dir = os.path.join(tmp, "sessions")
+
+            def registered_client_version(**kwargs):
+                client.register_session_descriptor(session_name="av", **kwargs)
+                with open(client.session_json_path, "r", encoding="utf-8") as f:
+                    value = json.load(f)["clientVersion"]
+                client.cleanup_session_descriptor()
+                return value
+
+            with mock.patch.dict(os.environ, {"CHATTER_AGENT_VERSION": "9.9.9"}):
+                self.assertEqual(registered_client_version(), f"9.9.9/{library_version()}")
+                self.assertEqual(registered_client_version(agent_version="2.0.0"), f"2.0.0/{library_version()}")
+                self.assertEqual(registered_client_version(), f"2.0.0/{library_version()}")
+
+    def test_chatter_agent_env_var_names_the_agent_and_an_argument_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = ClaudeClient(bridge_socket_path=os.path.join(tmp, "a.sock"), session_name="envd",
+                                  enable_storage=False, as_bridge=False)
+            client.sessions_dir = os.path.join(tmp, "sessions")
+            with mock.patch.dict(os.environ, {"CHATTER_AGENT": "from-env"}):
+                client.register_session_descriptor(session_name="envd")
+                with open(client.session_json_path, "r", encoding="utf-8") as f:
+                    self.assertEqual(json.load(f)["agent"], "from-env")
+                client.cleanup_session_descriptor()
+                client.register_session_descriptor(session_name="envd", agent="explicit")
+                with open(client.session_json_path, "r", encoding="utf-8") as f:
+                    self.assertEqual(json.load(f)["agent"], "explicit")
+            client.cleanup_session_descriptor()
+
+    def test_daemon_agent_flag_reaches_the_descriptor_registration(self):
+        from claude_chatter import cli
+        args = cli.build_parser().parse_args(["daemon", "--agent", "agy", "--agent-version", "1.4.2"])
+        self.assertEqual((args.agent, args.agent_version), ("agy", "1.4.2"))
+        bare = cli.build_parser().parse_args(["standalone"])
+        self.assertEqual((bare.agent, bare.agent_version), (None, None))
+        with mock.patch.object(cli, "ClaudeClient"), mock.patch.object(cli, "run_standalone", new=mock.Mock()) as run:
+            with mock.patch.object(cli.asyncio, "run"):
+                cli._cmd_standalone(args)
+        self.assertEqual(run.call_args.kwargs, {"agent": "agy", "agent_version": "1.4.2"})
+
+    def test_agent_survives_a_re_registration_without_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = ClaudeClient(bridge_socket_path=os.path.join(tmp, "a.sock"), session_name="orig",
+                                  enable_storage=False, as_bridge=False)
+            client.sessions_dir = os.path.join(tmp, "sessions")
+            client.register_session_descriptor(session_name="orig", agent="agy")
+            client.cleanup_session_descriptor()
+            client.register_session_descriptor(session_name="renamed")
+            with open(client.session_json_path, "r", encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["agent"], "agy")
+            client.cleanup_session_descriptor()
 
 
 class TestBridgeSocketOwnership(unittest.IsolatedAsyncioTestCase):
@@ -2527,6 +2644,25 @@ class TestCoreCLI(unittest.TestCase):
                 res = self._run_script(tmp, command, "--json")
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertTrue(os.path.exists(descriptor))
+
+    def test_cli_list_agent_filter(self):
+        procs = [subprocess.Popen(["sleep", "60"]) for _ in range(2)]
+        self.addCleanup(lambda: [(p.kill(), p.wait()) for p in procs])
+        with tempfile.TemporaryDirectory() as tmp:
+            sessions = os.path.join(tmp, ".claude", "sessions")
+            os.makedirs(sessions)
+            for proc, name, extra in ((procs[0], "tagged", {"agent": "agy"}),
+                                      (procs[1], "claudish", {"version": "2.1.352", "peerProtocol": 1})):
+                with open(os.path.join(sessions, f"{proc.pid}.json"), "w", encoding="utf-8") as f:
+                    json.dump({"pid": proc.pid, "name": name, "messagingSocketPath": f"/sock/{name}", **extra}, f)
+            listed = {agent: sorted(json.loads(self._run_script(tmp, "list", "--json", *flt).stdout))
+                      for agent, flt in (("all", ()), ("agy", ("--agent", "agy")), ("claude", ("--agent", "claude")),
+                                         ("none", ("--agent", "nope")))}
+            table = self._run_script(tmp, "list", "--agent", "agy").stdout
+        self.assertEqual(listed, {"all": ["claudish", "tagged"], "agy": ["tagged"], "claude": ["claudish"], "none": []})
+        self.assertIn("AGENT", table.split("\n")[0])
+        self.assertIn("tagged", table)
+        self.assertNotIn("claudish", table)
 
     def test_cli_purge(self):
         """Verify python3 cli.py purge executes successfully."""
@@ -2992,13 +3128,13 @@ class TestCliSubcommandsAndTables(unittest.TestCase):
     def test_sessions_table_rows_and_empty(self):
         from claude_chatter.render import sessions_table
         peers = {
-            "zeta": {"name": "zeta", "pid": 20, "kind": "bg", "status": "idle", "sessionId": "abcdef123456", "cwd": "/w/z"},
-            "alpha": {"name": "alpha", "pid": 10, "kind": "interactive", "status": "busy", "sessionId": "", "cwd": "/w/a"},
+            "zeta": {"name": "zeta", "pid": 20, "agent": "agy", "kind": "bg", "status": "idle", "sessionId": "abcdef123456", "cwd": "/w/z"},
+            "alpha": {"name": "alpha", "pid": 10, "agent": "claude", "kind": "interactive", "status": "busy", "sessionId": "", "cwd": "/w/a"},
         }
         lines = sessions_table(peers, width=100).split("\n")
-        self.assertEqual(lines[0].split(), ["NAME", "PID", "KIND", "STATUS", "SID", "UPDATED", "CWD"])
-        self.assertEqual(lines[1].split(), ["alpha", "10", "interactive", "busy", "-", "-", "/w/a"])
-        self.assertEqual(lines[2].split(), ["zeta", "20", "bg", "idle", "abcd", "-", "/w/z"])
+        self.assertEqual(lines[0].split(), ["NAME", "PID", "AGENT", "KIND", "STATUS", "SID", "UPDATED", "CWD"])
+        self.assertEqual(lines[1].split(), ["alpha", "10", "claude", "interactive", "busy", "-", "-", "/w/a"])
+        self.assertEqual(lines[2].split(), ["zeta", "20", "agy", "bg", "idle", "abcd", "-", "/w/z"])
         self.assertEqual(sessions_table({}), "(no active sessions)")
 
     def test_jobs_table_rows_and_empty(self):
