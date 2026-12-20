@@ -66,7 +66,9 @@ Library: `ClaudeWire.scan_sessions` and `ClaudeClient.verify_and_purge_sessions`
 
 Every other field is dropped, so the rename history does not reach the peer dict.
 
-`agent` is the descriptor's `agent` when it is a non-empty string. Otherwise it is `claude` when the descriptor has both `version` and `peerProtocol` (Claude Code's shape), otherwise `unknown`. `chatter list` shows it as the AGENT column and `chatter list --agent <value>` filters on it. `ClaudeClient.resolve_session_name` also reads `bridge-*.json` and uses `pid`, `procStart`, `kind`, `projectPath` or `cwd`, `cwdDigest` and `name`.
+`agent` is the descriptor's `agent` when it is a non-empty string. Otherwise it is `claude` when the descriptor has both `version` and `peerProtocol` (Claude Code's shape), otherwise `unknown`. `chatter list` shows it as the AGENT column and `chatter list --agent <value>` filters on it.
+
+`ClaudeClient.resolve_session_name` also reads `bridge-*.json` and uses `pid`, `procStart`, `kind`, `projectPath` or `cwd`, `cwdDigest` and `name`.
 
 ## What this library writes
 
