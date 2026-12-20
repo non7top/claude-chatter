@@ -136,6 +136,7 @@ def sessions_table(peers: Dict[str, Dict[str, Any]], width: Optional[int] = None
     columns: List[Column] = [
         ("NAME", lambda p: p.get("name")),
         ("PID", lambda p: p.get("pid")),
+        ("AGENT", lambda p: p.get("agent"), 2),
         ("KIND", lambda p: p.get("kind"), 2),
         ("STATUS", lambda p: p.get("status")),
         ("SID", lambda p: str(p.get("sessionId") or "")[:4], 3),

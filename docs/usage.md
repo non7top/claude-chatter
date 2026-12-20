@@ -67,6 +67,9 @@ The package installs both `claude-chatter` and `chatter` CLI entry points. Each 
 # List all active Claude Code sessions
 chatter list
 
+# Only sessions of one agent (claude, claude-chatter, agy, unknown, ...)
+chatter list --agent claude
+
 # List Claude Code background jobs
 chatter jobs
 

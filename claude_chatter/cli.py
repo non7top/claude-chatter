@@ -64,7 +64,8 @@ def build_parser():
             p.add_argument("--json", action="store_true", help="Print JSON instead of a table")
         return p
 
-    command("list", "List all active Claude Code sessions", json_flag=True)
+    list_cmd = command("list", "List all active Claude Code sessions", json_flag=True)
+    list_cmd.add_argument("--agent", type=str, default=None, help="Only list sessions of this agent (for example claude, claude-chatter, agy, unknown)")
     command("jobs", "List Claude Code background jobs from ~/.claude/jobs", json_flag=True)
     command("inbox", "List unread inbound messages from persisted inbox", json_flag=True)
     command("history", "List full persisted message history", json_flag=True)
@@ -86,7 +87,10 @@ def _emit(args, data, table):
 
 def _cmd_list(args):
     client = _new_client(args)
-    _emit(args, client.list_sessions(), sessions_table)
+    peers = client.list_sessions()
+    if args.agent:
+        peers = {n: p for n, p in peers.items() if p.get("agent") == args.agent}
+    _emit(args, peers, sessions_table)
 
 
 def _cmd_jobs(args):

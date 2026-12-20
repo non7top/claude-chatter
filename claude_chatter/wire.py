@@ -17,11 +17,21 @@ import logging
 import socket
 import struct
 from collections import Counter
+from importlib import metadata
 from typing import Any, Dict, Iterable, Optional, Tuple
 
 import psutil
 
 logger = logging.getLogger("claude_chatter")
+
+DEFAULT_AGENT = "claude-chatter"
+
+
+def client_version() -> str:
+    try:
+        return metadata.version("claude-chatter")
+    except metadata.PackageNotFoundError:
+        return "unknown"
 
 
 class ClaudeWire:
@@ -108,6 +118,28 @@ class ClaudeWire:
             for p in peers
         }
 
+    @staticmethod
+    def resolve_agent(meta: Dict[str, Any]) -> str:
+        """The descriptor's `agent`, else `claude` for Claude Code's shape (version and peerProtocol), else `unknown`."""
+        agent = meta.get("agent")
+        if isinstance(agent, str) and agent:
+            return agent
+        if "version" in meta and "peerProtocol" in meta:
+            return "claude"
+        return "unknown"
+
+    @classmethod
+    def descriptor_identity(cls, meta: Dict[str, Any]) -> Dict[str, Any]:
+        """The descriptor fields that say what kind of session this is, for the peer dict."""
+        return {
+            "agent": cls.resolve_agent(meta),
+            "version": meta.get("version"),
+            "clientVersion": meta.get("clientVersion"),
+            "entrypoint": meta.get("entrypoint"),
+            "peerProtocol": meta.get("peerProtocol"),
+            "peerFeatures": meta.get("peerFeatures"),
+        }
+
     @classmethod
     def scan_sessions(cls, sessions_dir: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
         """
@@ -162,6 +194,7 @@ class ClaudeWire:
                         "token": token,
                         "cwd": meta.get("cwd", ""),
                         "kind": meta.get("kind", "interactive"),
+                        **cls.descriptor_identity(meta),
                         "updatedAt": meta.get("updatedAt"),
                         "status": meta.get("status", "active"),
                         "jobId": meta.get("jobId"),
@@ -217,6 +250,7 @@ class ClaudeWire:
         project_path: Optional[str] = None,
         cwd_digest: Optional[str] = None,
         session_id: Optional[str] = None,
+        agent: Optional[str] = None,
     ) -> Tuple[str, str, str, str]:
         """
         Registers session descriptor and key files in sessions_dir.
@@ -249,6 +283,8 @@ class ClaudeWire:
             "peerFeatures": ["notify_idle", "reply_across_default_dirs", "artifact_yield"],
             "kind": kind,
             "entrypoint": "cli",
+            "agent": agent or DEFAULT_AGENT,
+            "clientVersion": client_version(),
             "pidDomain": pid_domain,
             "messagingSocketPath": socket_path,
             "name": session_name,
