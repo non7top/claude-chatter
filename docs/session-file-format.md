@@ -78,7 +78,7 @@ It differs from the Claude Code files above in these ways:
 
 | Field | Library value | Claude Code (observed) |
 | :- | :- | :- |
-| `version` | hard-coded `"2.1.282"` | the real Claude Code version |
+| `version` | hard-coded `"2.1.353"`, the latest Claude Code release when it was last bumped. It mostly indicates the latest Claude Code version the library was tested against. | the real Claude Code version |
 | `agent` | the `agent` passed to `register_session_descriptor`, else `$CHATTER_AGENT`, else `"claude-chatter"` | not present |
 | `clientVersion` | `<tool version>/<library version>`, for example `1.4.2/0.5.0`. The tool version comes from `agent_version` (or `$CHATTER_AGENT_VERSION`), `na` when none is given. The library version is the installed `claude-chatter` package, `unknown` when not installed. Split on the last `/`. | not present |
 | `peerFeatures` | `notify_idle`, `reply_across_default_dirs`, `artifact_yield` | those three plus `stops_memory_move` |

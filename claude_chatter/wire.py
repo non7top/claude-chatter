@@ -284,7 +284,7 @@ class ClaudeWire:
             "cwdDigest": cwd_digest or "",
             "startedAt": now,
             "procStart": proc_start,
-            "version": "2.1.282",
+            "version": "2.1.353",
             "peerProtocol": 1,
             "peerFeatures": ["notify_idle", "reply_across_default_dirs", "artifact_yield"],
             "kind": kind,
