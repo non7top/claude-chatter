@@ -67,6 +67,7 @@ class ClaudeClient:
         self._background_tasks: Set[asyncio.Task] = set()
         self._listening = False
         self.listener_error: Optional[str] = None
+        self._socket_identity: Optional[tuple] = None
         self._idle_waiters: Dict[str, asyncio.Future] = {}
         self._idle_subscribers: Dict[str, Dict[str, Any]] = {}
         self.require_auth = require_auth
@@ -343,14 +344,14 @@ class ClaudeClient:
             uid = os.getuid()
             cc_socks_dir = f"/run/user/{uid}/cc-socks"
             if os.path.exists(cc_socks_dir) and os.access(cc_socks_dir, os.W_OK):
-                return os.path.join(cc_socks_dir, f"bridge-{sname}.sock")
+                return os.path.join(cc_socks_dir, f"bridge-{sname}-{pid}.sock")
 
             fallback_dir = "/tmp/cc-socks"
             os.makedirs(fallback_dir, exist_ok=True)
-            return os.path.join(fallback_dir, f"bridge-{sname}.sock")
+            return os.path.join(fallback_dir, f"bridge-{sname}-{pid}.sock")
         except Exception:
             pass
-        return f"/tmp/bridge_{sname}.sock"
+        return f"/tmp/bridge_{sname}-{pid}.sock"
 
     async def verify_and_purge_sessions(self) -> Dict[str, Dict[str, Any]]:
         """
@@ -995,8 +996,23 @@ class ClaudeClient:
             "descriptor_file": getattr(self, "session_json_path", "")
         }
 
+    async def _socket_has_listener(self) -> bool:
+        try:
+            _, writer = await asyncio.wait_for(asyncio.open_unix_connection(self.bridge_socket_path), timeout=1.0)
+        except (OSError, asyncio.TimeoutError):
+            return False
+        writer.close()
+        with contextlib.suppress(Exception):
+            await writer.wait_closed()
+        return True
+
     async def start_bridge_listener(self):
         if os.path.exists(self.bridge_socket_path):
+            if await self._socket_has_listener():
+                msg = f"Something is already listening on {self.bridge_socket_path}"
+                logger.error(f"Bridge listener server error: {msg}")
+                self.listener_error = msg
+                return
             try:
                 os.remove(self.bridge_socket_path)
             except OSError as e:
@@ -1006,6 +1022,8 @@ class ClaudeClient:
             server = await asyncio.start_unix_server(
                 self.handle_inbound_client, self.bridge_socket_path, limit=self.MAX_FRAME_BYTES
             )
+            created = os.stat(self.bridge_socket_path)
+            self._socket_identity = (created.st_dev, created.st_ino)
             os.chmod(self.bridge_socket_path, stat.S_IRUSR | stat.S_IWUSR)
             logger.info(f"Bridge server operational on: {self.bridge_socket_path}")
             self._listening = True
@@ -1030,9 +1048,15 @@ class ClaudeClient:
 
         if self.store:
             self.store.close()
-        if os.path.exists(self.bridge_socket_path):
-            try:
+        identity, self._socket_identity = self._socket_identity, None
+        if identity is None:
+            return
+        try:
+            current = os.stat(self.bridge_socket_path)
+            if (current.st_dev, current.st_ino) == identity:
                 os.remove(self.bridge_socket_path)
                 logger.info(f"Cleaned up socket file {self.bridge_socket_path}")
-            except OSError as e:
-                logger.error(f"Error removing socket file {self.bridge_socket_path}: {e}")
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            logger.error(f"Error removing socket file {self.bridge_socket_path}: {e}")
