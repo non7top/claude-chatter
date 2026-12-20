@@ -79,7 +79,7 @@ It differs from the Claude Code files above in these ways:
 | Field | Library value | Claude Code (observed) |
 | :- | :- | :- |
 | `version` | hard-coded `"2.1.282"` | the real Claude Code version |
-| `agent` | the `agent` passed to `register_session_descriptor`, default `"claude-chatter"` | not present |
+| `agent` | the `agent` passed to `register_session_descriptor`, else `$CHATTER_AGENT`, else `"claude-chatter"` | not present |
 | `clientVersion` | the installed `claude-chatter` package version, `"unknown"` when not installed | not present |
 | `peerFeatures` | `notify_idle`, `reply_across_default_dirs`, `artifact_yield` | those three plus `stops_memory_move` |
 | `nameSource` | `"user"` | `"auto"` |

@@ -753,7 +753,7 @@ class ClaudeClient:
     send_to_claude = send_message
 
     def register_session_descriptor(self, session_name: str = "bridge", kind: str = "bg", agent: Optional[str] = None):
-        self.agent = agent or getattr(self, "agent", None)
+        self.agent = agent or getattr(self, "agent", None) or os.environ.get("CHATTER_AGENT") or None
         sanitized = session_name or getattr(self, "session_name", "bridge")
         json_p, key_p, named_p, tok = ClaudeWire.register_descriptor(
             sessions_dir=self.sessions_dir,

@@ -2317,6 +2317,31 @@ class TestAgentReporting(PeerDirTestCase):
         self.assertEqual([d["agent"] for d in written], ["claude-chatter", "agy"])
         self.assertTrue(all(d["clientVersion"] and d["clientVersion"] == written[0]["clientVersion"] for d in written))
 
+    def test_chatter_agent_env_var_names_the_agent_and_an_argument_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = ClaudeClient(bridge_socket_path=os.path.join(tmp, "a.sock"), session_name="envd",
+                                  enable_storage=False, as_bridge=False)
+            client.sessions_dir = os.path.join(tmp, "sessions")
+            with mock.patch.dict(os.environ, {"CHATTER_AGENT": "from-env"}):
+                client.register_session_descriptor(session_name="envd")
+                with open(client.session_json_path, "r", encoding="utf-8") as f:
+                    self.assertEqual(json.load(f)["agent"], "from-env")
+                client.cleanup_session_descriptor()
+                client.register_session_descriptor(session_name="envd", agent="explicit")
+                with open(client.session_json_path, "r", encoding="utf-8") as f:
+                    self.assertEqual(json.load(f)["agent"], "explicit")
+            client.cleanup_session_descriptor()
+
+    def test_daemon_agent_flag_reaches_the_descriptor_registration(self):
+        from claude_chatter import cli
+        args = cli.build_parser().parse_args(["daemon", "--agent", "agy"])
+        self.assertEqual(args.agent, "agy")
+        self.assertIsNone(cli.build_parser().parse_args(["standalone"]).agent)
+        with mock.patch.object(cli, "ClaudeClient"), mock.patch.object(cli, "run_standalone", new=mock.Mock()) as run:
+            with mock.patch.object(cli.asyncio, "run"):
+                cli._cmd_standalone(args)
+        self.assertEqual(run.call_args.kwargs, {"agent": "agy"})
+
     def test_agent_survives_a_re_registration_without_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             client = ClaudeClient(bridge_socket_path=os.path.join(tmp, "a.sock"), session_name="orig",
