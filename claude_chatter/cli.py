@@ -86,14 +86,12 @@ def _emit(args, data, table):
 
 def _cmd_list(args):
     client = _new_client(args)
-    peers = client.redact_peers(asyncio.run(client.verify_and_purge_sessions()))
-    _emit(args, peers, sessions_table)
+    _emit(args, client.list_sessions(), sessions_table)
 
 
 def _cmd_jobs(args):
     client = _new_client(args)
-    peers = asyncio.run(client.verify_and_purge_sessions())
-    _emit(args, list_jobs(live_sessions=peers), jobs_table)
+    _emit(args, list_jobs(live_sessions=client.list_sessions()), jobs_table)
 
 
 def _stored_messages(args):

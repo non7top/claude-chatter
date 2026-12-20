@@ -2217,6 +2217,44 @@ class TestDuplicateSessionNames(PeerDirTestCase):
         self.assertEqual(received_b, [])
 
 
+class TestReadOnlyPeerScan(PeerDirTestCase):
+    def _dead_descriptor(self):
+        finished = subprocess.Popen(["true"])
+        finished.wait()
+        return self._descriptor(f"{finished.pid}.json", finished.pid, "gone", "/sock/gone")
+
+    async def test_send_from_a_non_bridge_client_keeps_dead_descriptors(self):
+        received = []
+        sock = await self._listen("a", received)
+        self._descriptor(f"{self.pid_a}.json", self.pid_a, "worker", sock)
+        dead = self._dead_descriptor()
+
+        res = await self.client.send_message("worker", "hello")
+        await asyncio.sleep(0.05)
+
+        self.assertTrue(res["success"])
+        self.assertEqual(len(received), 1)
+        self.assertTrue(os.path.exists(dead))
+
+    async def test_send_from_a_bridge_purges_dead_descriptors(self):
+        received = []
+        sock = await self._listen("a", received)
+        self._descriptor(f"{self.pid_a}.json", self.pid_a, "worker", sock)
+        dead = self._dead_descriptor()
+        bridge = ClaudeClient(
+            bridge_socket_path=os.path.join(self.tmp_dir.name, "bridge.sock"),
+            session_name="bridge",
+            enable_storage=False,
+            as_bridge=True,
+        )
+        bridge.sessions_dir = self.sessions_dir
+
+        res = await bridge.send_message("worker", "hello")
+
+        self.assertTrue(res["success"])
+        self.assertFalse(os.path.exists(dead))
+
+
 class TestTargetResolution(PeerDirTestCase):
     def _peers(self, *names):
         self.client.active_peers = ClaudeWire.index_peers(
@@ -2351,6 +2389,20 @@ class TestCoreCLI(unittest.TestCase):
             res = self._run_script(tmp, "history", "--name", "x", "--db", db, "--json")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(json.loads(res.stdout), {})
+
+    def test_cli_list_and_jobs_keep_dead_session_files(self):
+        finished = subprocess.Popen(["true"])
+        finished.wait()
+        for command in ("list", "jobs"):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp:
+                sessions = os.path.join(tmp, ".claude", "sessions")
+                os.makedirs(sessions)
+                descriptor = os.path.join(sessions, f"{finished.pid}.json")
+                with open(descriptor, "w", encoding="utf-8") as f:
+                    json.dump({"pid": finished.pid, "name": "gone", "messagingSocketPath": "/sock/gone"}, f)
+                res = self._run_script(tmp, command, "--json")
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertTrue(os.path.exists(descriptor))
 
     def test_cli_purge(self):
         """Verify python3 cli.py purge executes successfully."""

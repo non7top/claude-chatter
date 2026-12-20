@@ -478,7 +478,10 @@ class ClaudeClient:
 
     async def _resolve_live_target(self, target: str):
         """Returns (peer, None) for a reachable target, or (None, error_result)."""
-        await self.verify_and_purge_sessions()
+        if self.as_bridge:
+            await self.verify_and_purge_sessions()
+        else:
+            self.active_peers = ClaudeWire.scan_sessions(self.sessions_dir)
 
         try:
             peer = self._resolve_session(target)
