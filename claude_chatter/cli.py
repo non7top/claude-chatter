@@ -144,11 +144,11 @@ def _cmd_standalone(args):
     client = ClaudeClient(bridge_socket_path=args.socket, session_name=args.name, db_path=args.db, as_bridge=True, project_path=args.project_path)
     try:
         asyncio.run(run_standalone(client))
-    except (KeyboardInterrupt, SystemExit):
+    except KeyboardInterrupt:
         logger.info("Shutting down standalone daemon gracefully.")
     except Exception as e:
         logger.error(f"Fatal standalone server error: {e}")
-        sys.exit(0)
+        sys.exit(1)
 
 
 _COMMANDS = {

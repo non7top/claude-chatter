@@ -45,4 +45,6 @@ async def run_standalone(client: ClaudeClient):
 
     client.cleanup_session_descriptor()
     client.cleanup_socket()
+    if client.listener_error:
+        raise RuntimeError(f"Bridge listener failed: {client.listener_error}")
     logger.info("Standalone daemon shut down gracefully.")
