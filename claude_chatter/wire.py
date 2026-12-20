@@ -27,11 +27,16 @@ logger = logging.getLogger("claude_chatter")
 DEFAULT_AGENT = "claude-chatter"
 
 
-def client_version() -> str:
+def library_version() -> str:
     try:
         return metadata.version("claude-chatter")
     except metadata.PackageNotFoundError:
         return "unknown"
+
+
+def client_version(agent_version: Optional[str] = None) -> str:
+    """`<tool version>/<library version>`; `na` stands in for a tool that gave no version."""
+    return f"{agent_version or 'na'}/{library_version()}"
 
 
 class ClaudeWire:
@@ -251,6 +256,7 @@ class ClaudeWire:
         cwd_digest: Optional[str] = None,
         session_id: Optional[str] = None,
         agent: Optional[str] = None,
+        agent_version: Optional[str] = None,
     ) -> Tuple[str, str, str, str]:
         """
         Registers session descriptor and key files in sessions_dir.
@@ -284,7 +290,7 @@ class ClaudeWire:
             "kind": kind,
             "entrypoint": "cli",
             "agent": agent or DEFAULT_AGENT,
-            "clientVersion": client_version(),
+            "clientVersion": client_version(agent_version),
             "pidDomain": pid_domain,
             "messagingSocketPath": socket_path,
             "name": session_name,

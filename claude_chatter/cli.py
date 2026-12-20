@@ -75,6 +75,7 @@ def build_parser():
     command("purge", "Proactively scan and purge dead session files")
     standalone = command("standalone", "Run as standalone daemon listener", aliases=["daemon"])
     standalone.add_argument("--agent", type=str, default=None, help="Agent name written to the session descriptor (default: $CHATTER_AGENT, else claude-chatter)")
+    standalone.add_argument("--agent-version", type=str, default=None, help="Version of the tool running the daemon, written as <tool version>/<library version> (default: $CHATTER_AGENT_VERSION, else na)")
     return parser
 
 
@@ -148,7 +149,7 @@ def _cmd_send(args):
 def _cmd_standalone(args):
     client = ClaudeClient(bridge_socket_path=args.socket, session_name=args.name, db_path=args.db, as_bridge=True, project_path=args.project_path)
     try:
-        asyncio.run(run_standalone(client, agent=args.agent))
+        asyncio.run(run_standalone(client, agent=args.agent, agent_version=args.agent_version))
     except KeyboardInterrupt:
         logger.info("Shutting down standalone daemon gracefully.")
     except Exception as e:

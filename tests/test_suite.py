@@ -2317,6 +2317,37 @@ class TestAgentReporting(PeerDirTestCase):
         self.assertEqual([d["agent"] for d in written], ["claude-chatter", "agy"])
         self.assertTrue(all(d["clientVersion"] and d["clientVersion"] == written[0]["clientVersion"] for d in written))
 
+    def test_client_version_is_tool_version_slash_library_version(self):
+        from claude_chatter.wire import library_version
+        with tempfile.TemporaryDirectory() as sessions_dir:
+            alone = ClaudeWire.register_descriptor(sessions_dir, "one", 4001, "/sock/a")
+            both = ClaudeWire.register_descriptor(sessions_dir, "two", 4002, "/sock/b", agent="agy", agent_version="1.4.2")
+            written = []
+            for result in (alone, both):
+                with open(result[0], "r", encoding="utf-8") as f:
+                    written.append(json.load(f)["clientVersion"])
+        self.assertEqual(written, [f"na/{library_version()}", f"1.4.2/{library_version()}"])
+        self.assertNotIn("/", library_version())
+
+    def test_agent_version_env_var_argument_and_re_registration(self):
+        from claude_chatter.wire import library_version
+        with tempfile.TemporaryDirectory() as tmp:
+            client = ClaudeClient(bridge_socket_path=os.path.join(tmp, "a.sock"), session_name="av",
+                                  enable_storage=False, as_bridge=False)
+            client.sessions_dir = os.path.join(tmp, "sessions")
+
+            def registered_client_version(**kwargs):
+                client.register_session_descriptor(session_name="av", **kwargs)
+                with open(client.session_json_path, "r", encoding="utf-8") as f:
+                    value = json.load(f)["clientVersion"]
+                client.cleanup_session_descriptor()
+                return value
+
+            with mock.patch.dict(os.environ, {"CHATTER_AGENT_VERSION": "9.9.9"}):
+                self.assertEqual(registered_client_version(), f"9.9.9/{library_version()}")
+                self.assertEqual(registered_client_version(agent_version="2.0.0"), f"2.0.0/{library_version()}")
+                self.assertEqual(registered_client_version(), f"2.0.0/{library_version()}")
+
     def test_chatter_agent_env_var_names_the_agent_and_an_argument_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
             client = ClaudeClient(bridge_socket_path=os.path.join(tmp, "a.sock"), session_name="envd",
@@ -2334,13 +2365,14 @@ class TestAgentReporting(PeerDirTestCase):
 
     def test_daemon_agent_flag_reaches_the_descriptor_registration(self):
         from claude_chatter import cli
-        args = cli.build_parser().parse_args(["daemon", "--agent", "agy"])
-        self.assertEqual(args.agent, "agy")
-        self.assertIsNone(cli.build_parser().parse_args(["standalone"]).agent)
+        args = cli.build_parser().parse_args(["daemon", "--agent", "agy", "--agent-version", "1.4.2"])
+        self.assertEqual((args.agent, args.agent_version), ("agy", "1.4.2"))
+        bare = cli.build_parser().parse_args(["standalone"])
+        self.assertEqual((bare.agent, bare.agent_version), (None, None))
         with mock.patch.object(cli, "ClaudeClient"), mock.patch.object(cli, "run_standalone", new=mock.Mock()) as run:
             with mock.patch.object(cli.asyncio, "run"):
                 cli._cmd_standalone(args)
-        self.assertEqual(run.call_args.kwargs, {"agent": "agy"})
+        self.assertEqual(run.call_args.kwargs, {"agent": "agy", "agent_version": "1.4.2"})
 
     def test_agent_survives_a_re_registration_without_one(self):
         with tempfile.TemporaryDirectory() as tmp:

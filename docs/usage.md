@@ -70,8 +70,10 @@ chatter list
 # Only sessions of one agent (claude, claude-chatter, agy, unknown, ...)
 chatter list --agent claude
 
-# Name the agent a daemon registers as (also CHATTER_AGENT; default claude-chatter)
-chatter daemon --agent my-tool
+# Name the agent a daemon registers as and the tool's own version
+# (also CHATTER_AGENT and CHATTER_AGENT_VERSION; defaults claude-chatter and na).
+# The descriptor's clientVersion becomes <tool version>/<library version>.
+chatter daemon --agent my-tool --agent-version 1.4.2
 
 # List Claude Code background jobs
 chatter jobs
