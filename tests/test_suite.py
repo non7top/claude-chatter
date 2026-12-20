@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import json
+import socket
 import time
 import uuid
 import hashlib
@@ -2253,6 +2254,86 @@ class TestReadOnlyPeerScan(PeerDirTestCase):
 
         self.assertTrue(res["success"])
         self.assertFalse(os.path.exists(dead))
+
+
+class TestBridgeSocketOwnership(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp_dir.cleanup)
+        self.sock_path = os.path.join(self.tmp_dir.name, "shared.sock")
+        self.tasks = []
+
+    async def asyncTearDown(self):
+        for task in self.tasks:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    def _bridge(self):
+        return ClaudeClient(
+            bridge_socket_path=self.sock_path, session_name="worker", enable_storage=False, as_bridge=True
+        )
+
+    async def _start(self, bridge):
+        task = asyncio.create_task(bridge.start_bridge_listener())
+        self.tasks.append(task)
+        await asyncio.sleep(0.1)
+        return task
+
+    async def _can_connect(self):
+        try:
+            _, writer = await asyncio.open_unix_connection(self.sock_path)
+        except OSError:
+            return False
+        writer.close()
+        await writer.wait_closed()
+        return True
+
+    def test_default_socket_path_includes_the_pid(self):
+        bridge = self._bridge()
+        other = ClaudeClient(session_name="worker", enable_storage=False, as_bridge=True)
+        self.assertNotEqual(
+            bridge._get_default_socket_path(1111, "worker"), bridge._get_default_socket_path(2222, "worker")
+        )
+        self.assertTrue(os.path.basename(other.bridge_socket_path).endswith(f"-{other.pid}.sock"))
+
+    async def test_second_bridge_does_not_take_over_a_live_socket(self):
+        first, second = self._bridge(), self._bridge()
+        await self._start(first)
+
+        await self._start(second)
+
+        self.assertIn("already listening", second.listener_error)
+        self.assertIsNone(first.listener_error)
+        self.assertTrue(await self._can_connect())
+
+    async def test_cleanup_leaves_a_socket_this_bridge_did_not_create(self):
+        first, second = self._bridge(), self._bridge()
+        await self._start(first)
+        await self._start(second)
+
+        second.cleanup_socket()
+
+        self.assertTrue(os.path.exists(self.sock_path))
+        self.assertTrue(await self._can_connect())
+
+    async def test_cleanup_removes_the_socket_this_bridge_created(self):
+        bridge = self._bridge()
+        await self._start(bridge)
+
+        bridge.cleanup_socket()
+
+        self.assertFalse(os.path.exists(self.sock_path))
+
+    async def test_stale_socket_file_is_replaced(self):
+        stale = socket.socket(socket.AF_UNIX)
+        stale.bind(self.sock_path)
+        stale.close()
+        bridge = self._bridge()
+
+        await self._start(bridge)
+
+        self.assertIsNone(bridge.listener_error)
+        self.assertTrue(await self._can_connect())
 
 
 class TestTargetResolution(PeerDirTestCase):
