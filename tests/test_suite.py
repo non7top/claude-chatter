@@ -2350,6 +2350,35 @@ class TestBridgeSocketOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self._can_connect())
 
 
+class TestPruneFrequency(PeerDirTestCase):
+    async def test_session_scans_do_not_prune_the_message_store(self):
+        client = ClaudeClient(
+            bridge_socket_path=os.path.join(self.tmp_dir.name, "stored.sock"),
+            session_name="stored",
+            db_path=os.path.join(self.tmp_dir.name, "messages.db"),
+            enable_storage=True,
+            as_bridge=True,
+        )
+        self.addCleanup(client.store.close)
+        client.sessions_dir = self.sessions_dir
+
+        with mock.patch.object(MessageStore, "prune") as prune:
+            for _ in range(3):
+                await client.verify_and_purge_sessions()
+
+        prune.assert_not_called()
+
+    async def test_saving_messages_still_prunes_at_most_once_an_hour(self):
+        store = MessageStore(os.path.join(self.tmp_dir.name, "hourly.db"))
+        self.addCleanup(store.close)
+
+        with mock.patch.object(MessageStore, "prune", autospec=True, side_effect=MessageStore.prune) as prune:
+            for i in range(3):
+                store.save_message(f"m{i}", {"direction": "inbound", "content": "x"}, "stored")
+
+        self.assertEqual(prune.call_count, 1)
+
+
 class TestTargetResolution(PeerDirTestCase):
     def _peers(self, *names):
         self.client.active_peers = ClaudeWire.index_peers(
