@@ -2838,5 +2838,66 @@ class TestCliSubcommandsAndTables(unittest.TestCase):
             self.assertEqual(json.loads(as_json)["tbl_1"]["content"], "table payload")
 
 
+class TestSessionIdPerExplicitName(unittest.TestCase):
+    """Same project, one persisted per-project id: only the default name may reuse it, with or without storage."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        patcher = mock.patch.dict(os.environ, {"HOME": self.tmp})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for key in ("CHATTER_SESSION_NAME", "CHATTER_PROJECT_PATH", "CHATTER_BRIDGE_SOCKET"):
+            os.environ.pop(key, None)
+        self.project = os.path.join(self.tmp, "proj")
+        os.makedirs(self.project)
+        digest = hashlib.sha1(self.project.encode("utf-8")).hexdigest()[:8]
+        names_dir = os.path.join(self.tmp, ".claude", "chatter-session-names")
+        os.makedirs(names_dir)
+        self.persisted_name = "proj-default"
+        self.persisted_id = str(uuid.uuid4())
+        with open(os.path.join(names_dir, f"{digest}.name"), "w", encoding="utf-8") as f:
+            f.write(self.persisted_name)
+        with open(os.path.join(names_dir, f"{digest}.id"), "w", encoding="utf-8") as f:
+            f.write(self.persisted_id)
+
+    def _client(self, name, enable_storage):
+        client = ClaudeClient(
+            bridge_socket_path=os.path.join(self.tmp, f"{name or 'default'}.sock"),
+            session_name=name,
+            db_path=os.path.join(self.tmp, "messages.db"),
+            enable_storage=enable_storage,
+            as_bridge=False,
+            project_path=self.project,
+        )
+        if client.store:
+            self.addCleanup(client.store.close)
+        return client
+
+    def test_distinct_explicit_names_get_distinct_ids(self):
+        for enable_storage in (True, False):
+            with self.subTest(enable_storage=enable_storage):
+                first = self._client("alpha", enable_storage)
+                second = self._client("beta", enable_storage)
+                self.assertNotEqual(first.session_id, second.session_id)
+                self.assertNotEqual(first.session_id, self.persisted_id)
+                self.assertNotEqual(second.session_id, self.persisted_id)
+
+    def test_default_or_persisted_name_reuses_persisted_id(self):
+        for enable_storage in (True, False):
+            for name in (None, self.persisted_name):
+                with self.subTest(enable_storage=enable_storage, name=name):
+                    self.assertEqual(self._client(name, enable_storage).session_id, self.persisted_id)
+
+    def test_clashing_default_name_gets_fresh_id(self):
+        for enable_storage in (True, False):
+            with self.subTest(enable_storage=enable_storage):
+                with mock.patch.object(ClaudeClient, "_session_name_in_use", return_value=True):
+                    client = self._client(None, enable_storage)
+                self.assertTrue(client._is_clashing)
+                self.assertNotEqual(client.session_id, self.persisted_id)
+
+
 if __name__ == "__main__":
     unittest.main()
